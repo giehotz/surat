@@ -27,7 +27,8 @@ class SuratMasuk extends BaseController
 
     public function index()
     {
-        $data['search'] = $this->request->getGet('search');
+        $data['search']     = $this->request->getGet('search');
+        $data['bulan_list'] = $this->suratService->getBulanList();
         return view('surat_masuk/index', $data);
     }
 
@@ -415,15 +416,60 @@ class SuratMasuk extends BaseController
         $this->exportService->exportExcel($headers, $data, 'Laporan_Surat_Masuk_' . date('Y-m-d'), 'REKAPITULASI SURAT MASUK');
     }
 
+    /**
+     * Menentukan batas bulan (dengan normalisasi 1..12 dan swap jika terbalik) serta teks periode laporan PDF.
+     */
+    public function resolvePdfPeriode($startMonth, $endMonth, string $tahunAnggaran): array
+    {
+        if ($startMonth === null || $startMonth === '' || $endMonth === null || $endMonth === '') {
+            return [
+                'start'       => null,
+                'end'         => null,
+                'filter_text' => 'Periode: Tahun ' . $tahunAnggaran,
+            ];
+        }
+
+        $start = max(1, min(12, (int) $startMonth));
+        $end   = max(1, min(12, (int) $endMonth));
+        if ($start > $end) {
+            [$start, $end] = [$end, $start];
+        }
+
+        $bulanList = $this->suratService->getBulanList();
+        $startKey  = str_pad((string) $start, 2, '0', STR_PAD_LEFT);
+        $endKey    = str_pad((string) $end, 2, '0', STR_PAD_LEFT);
+
+        $namaStart = $bulanList[$startKey] ?? $startKey;
+        $namaEnd   = $bulanList[$endKey] ?? $endKey;
+
+        $filterText = ($start === $end)
+            ? "Periode: {$namaStart} Tahun {$tahunAnggaran}"
+            : "Periode: {$namaStart} - {$namaEnd} Tahun {$tahunAnggaran}";
+
+        return [
+            'start'       => $start,
+            'end'         => $end,
+            'filter_text' => $filterText,
+        ];
+    }
+
     public function exportPdf(): void
     {
         $pengaturanModel = new PengaturanModel();
-        $settings = $pengaturanModel->getSettings();
-        $tahunAnggaran = $settings['tahun_anggaran'] ?? '';
+        $settings        = $pengaturanModel->getSettings();
+        $tahunAnggaran   = !empty($settings['tahun_anggaran']) ? (string) $settings['tahun_anggaran'] : date('Y');
+
+        $periode = $this->resolvePdfPeriode(
+            $this->request->getGet('start_month'),
+            $this->request->getGet('end_month'),
+            $tahunAnggaran
+        );
 
         $builder = $this->suratMasukModel->builder();
-        if (!empty($tahunAnggaran)) {
-            $builder->where('YEAR(tanggal_terima)', $tahunAnggaran);
+        $builder->where('YEAR(tanggal_terima)', $tahunAnggaran);
+        if ($periode['start'] !== null && $periode['end'] !== null) {
+            $builder->where('MONTH(tanggal_terima) >=', $periode['start']);
+            $builder->where('MONTH(tanggal_terima) <=', $periode['end']);
         }
 
         $userModel = new \App\Models\UserModel();
@@ -433,6 +479,7 @@ class SuratMasuk extends BaseController
         $data['pelapor_nip']     = $currentUser['nip'] ?? session('nip') ?? null;
 
         $data['appSettings'] = $settings;
+        $data['filter_text'] = $periode['filter_text'];
         $data['surat_masuk'] = $builder->orderBy('tanggal_terima', 'ASC')->get()->getResultArray();
         $html = view('surat_masuk/print_pdf', $data);
         $this->exportService->exportPdf($html, 'Laporan_Surat_Masuk_' . date('Ymd'));

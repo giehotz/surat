@@ -22,7 +22,7 @@
                                 <a class="dropdown-item" href="<?= base_url('surat-masuk/export-excel') ?>">
                                     <i class="ti ti-file-spreadsheet icon me-2 text-success"></i> Excel
                                 </a>
-                                <a class="dropdown-item" href="<?= base_url('surat-masuk/export-pdf') ?>" target="_blank">
+                                <a class="dropdown-item" href="#" data-bs-toggle="modal" data-bs-target="#modal-export-pdf">
                                     <i class="ti ti-file-type-pdf icon me-2 text-danger"></i> PDF
                                 </a>
                             </div>
@@ -122,6 +122,52 @@
                     <i class="ti ti-external-link icon"></i> Buka Penuh
                 </a>
             </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Export PDF -->
+<div class="modal modal-blur fade" id="modal-export-pdf" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="ti ti-file-type-pdf text-danger me-2"></i>Export Laporan PDF</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form action="<?= base_url('surat-masuk/export-pdf') ?>" method="get" target="_blank">
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <?php $bulanList = $bulan_list ?? (new \App\Services\SuratService())->getBulanList(); ?>
+                        <div class="col-6">
+                            <label class="form-label required small fw-bold">Bulan Awal</label>
+                            <select name="start_month" class="form-select" required>
+                                <?php foreach ($bulanList as $num => $nama): ?>
+                                    <option value="<?= $num ?>"><?= $nama ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label required small fw-bold">Bulan Akhir</label>
+                            <select name="end_month" class="form-select" required>
+                                <?php foreach ($bulanList as $num => $nama): ?>
+                                    <option value="<?= $num ?>"><?= $nama ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold text-muted">Tahun Anggaran Aktif</label>
+                            <input type="text" class="form-control bg-light" name="tahun_anggaran" value="<?= esc(!empty($appSettings['tahun_anggaran']) ? $appSettings['tahun_anggaran'] : date('Y')) ?>" readonly>
+                            <small class="text-secondary mt-1 d-block"><i class="ti ti-info-circle"></i> Tahun mengikuti pengaturan sistem aktif.</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-link link-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-danger px-4">
+                        <i class="ti ti-file-download icon me-1"></i> Generate Laporan
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 </div>
