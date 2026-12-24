@@ -45,14 +45,15 @@ class SuratMasuk extends BaseController
 
         $columns = [
             0 => 'surat_masuk.id',
-            1 => 'surat_masuk.nomor_agenda',
-            2 => 'surat_masuk.pengirim',
-            3 => 'surat_masuk.tanggal_terima',
-            4 => 'surat_masuk.perihal',
-            5 => 'surat_masuk.status',
-            6 => 'creator.nama_lengkap',
-            7 => 'updater.nama_lengkap',
-            8 => 'surat_masuk.id'
+            1 => 'surat_masuk.id',
+            2 => 'surat_masuk.nomor_agenda',
+            3 => 'surat_masuk.pengirim',
+            4 => 'surat_masuk.tanggal_terima',
+            5 => 'surat_masuk.perihal',
+            6 => 'surat_masuk.status',
+            7 => 'creator.nama_lengkap',
+            8 => 'updater.nama_lengkap',
+            9 => 'surat_masuk.id'
         ];
         $orderColumn = $columns[$columnIndex] ?? 'surat_masuk.created_at';
 
@@ -104,9 +105,12 @@ class SuratMasuk extends BaseController
         $responseData = [];
         $no = $start + 1;
         $role = session()->get('role');
+        $canBulkDelete = in_array($role, ['admin', 'operator'], true);
 
         foreach ($data as $sm) {
             $row = [];
+            $checkbox = '<input type="checkbox" class="form-check-input row-checkbox" data-id="' . $sm['id'] . '">';
+            $row[] = $canBulkDelete ? $checkbox : '';
             $row[] = $no++;
 
             $fileUrl = '';
@@ -366,6 +370,84 @@ class SuratMasuk extends BaseController
         }
 
         return redirect()->to('/surat-masuk')->with('success', 'Surat Masuk berhasil dihapus');
+    }
+
+    public function bulkDelete(): ResponseInterface
+    {
+        $userRole = session('role');
+        if (!in_array($userRole, ['admin', 'operator'], true)) {
+            return $this->response->setStatusCode(403)->setJSON([
+                'success' => false,
+                'message' => 'Akses ditolak. Hanya administrator atau operator yang dapat menghapus surat masuk.'
+            ]);
+        }
+
+        $ids = $this->request->getPost('ids');
+        if (empty($ids) || !is_array($ids)) {
+            return $this->response->setStatusCode(400)->setJSON([
+                'success' => false,
+                'message' => 'Tidak ada surat masuk yang dipilih untuk dihapus.'
+            ]);
+        }
+
+        $logModel      = new LogAktivitasModel();
+        $userId        = session()->get('user_id');
+        $deletedCount  = 0;
+        $errors        = [];
+        $affectedYears = [];
+
+        foreach ($ids as $rawId) {
+            $id    = (int) $rawId;
+            $surat = $this->suratMasukModel->find($id);
+
+            if (empty($surat)) {
+                $errors[] = ['id' => $id, 'message' => 'Data tidak ditemukan.'];
+                continue;
+            }
+
+            if ($surat['tipe_penyimpanan'] === 'lokal' && !empty($surat['file_path'])) {
+                $this->suratService->deleteFile($surat['file_path']);
+            }
+
+            if (!empty($surat['tanggal_surat'])) {
+                $affectedYears[date('Y', strtotime($surat['tanggal_surat']))] = true;
+            }
+
+            $this->suratMasukModel->delete($id);
+
+            $nomorInfo = !empty($surat['nomor_surat']) ? $surat['nomor_surat'] : ($surat['nomor_agenda'] ?? "ID #{$id}");
+            $logModel->save([
+                'user_id'    => $userId,
+                'surat_id'   => $id,
+                'aksi'       => 'delete',
+                'tipe_surat' => 'surat_masuk',
+                'detail'     => 'Menghapus surat masuk ' . $nomorInfo,
+                'ip_address' => $this->request->getIPAddress(),
+                'user_agent' => $this->request->getUserAgent()->getAgentString()
+            ]);
+
+            $deletedCount++;
+        }
+
+        if ($deletedCount === 0) {
+            return $this->response->setStatusCode(404)->setJSON([
+                'success'   => false,
+                'message'   => 'Tidak ada data surat masuk yang ditemukan untuk dihapus.',
+                'processed' => 0,
+                'errors'    => $errors
+            ]);
+        }
+
+        foreach (array_keys($affectedYears) as $year) {
+            $this->suratMasukModel->reassignNomorAgenda($year);
+        }
+
+        return $this->response->setJSON([
+            'success'   => true,
+            'message'   => "Sebanyak {$deletedCount} surat masuk berhasil dihapus secara permanen.",
+            'processed' => $deletedCount,
+            'errors'    => $errors
+        ]);
     }
 
     public function reassignAgenda(): ResponseInterface

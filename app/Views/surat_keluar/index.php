@@ -207,6 +207,8 @@
     </div>
 </div>
 
+<?= view('layout/modal_bulk_delete', ['entityLabel' => 'surat keluar']) ?>
+
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
@@ -490,7 +492,7 @@
             });
         });
 
-        // Bulk Delete dengan Konfirmasi Peringatan
+        // Bulk Delete dengan Modal Konfirmasi
         $('#btn-bulk-delete').on('click', function() {
             var ids = getSelectedIds();
             if (!ids.length) {
@@ -504,35 +506,18 @@
                 return;
             }
 
-            Swal.fire({
-                title: 'Konfirmasi Hapus Massal',
-                html: `
-                    <div class="text-center">
-                        <div class="alert alert-danger py-2 px-3 text-start small mb-3">
-                            <div class="d-flex align-items-center mb-1">
-                                <i class="ti ti-alert-triangle fs-2 text-danger me-2"></i>
-                                <strong class="text-danger">PERINGATAN: TINDAKAN PERMANEN!</strong>
-                            </div>
-                            <div class="text-secondary">
-                                Anda akan menghapus <strong class="text-dark">${ids.length} surat keluar</strong> yang dipilih. File berkas lampiran yang tersimpan di server lokal juga akan ikut terhapus.
-                            </div>
-                        </div>
-                        <p class="text-muted small mb-0">Data yang sudah dihapus <strong>tidak dapat dipulihkan kembali</strong>. Apakah Anda benar-benar yakin ingin melanjutkan?</p>
-                    </div>
-                `,
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#d63939',
-                cancelButtonColor: '#6c757d',
-                confirmButtonText: '<i class="ti ti-trash me-1"></i> Ya, Hapus ' + ids.length + ' Surat',
-                cancelButtonText: 'Batal',
-                reverseButtons: true,
-                focusCancel: true
-            }).then(function(result) {
-                if (result.isConfirmed) {
-                    doBulkDelete(ids);
-                }
-            });
+            $('#bulk-delete-count').text(ids.length);
+            $('#modal-bulk-delete').modal('show');
+        });
+
+        $('#btn-confirm-bulk-delete').on('click', function() {
+            var ids = getSelectedIds();
+            if (!ids.length) {
+                $('#modal-bulk-delete').modal('hide');
+                return;
+            }
+            $('#modal-bulk-delete').modal('hide');
+            doBulkDelete(ids);
         });
 
         function getSelectedIds() {

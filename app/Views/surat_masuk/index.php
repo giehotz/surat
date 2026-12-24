@@ -82,9 +82,27 @@
 
             <!-- Table Area -->
             <div class="p-0">
+                <!-- Bulk Action Bar -->
+                <?php if (in_array(session()->get('role'), ['admin', 'operator'], true)): ?>
+                <div id="bulk-actions" class="d-none px-3 py-2 mb-3 bg-primary-lt rounded-2 border border-primary-subtle shadow-sm d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="text-secondary fw-medium">Dipilih:</span>
+                        <span id="bulk-count" class="badge bg-primary text-primary-fg fs-6 px-2.5 py-1">0</span>
+                    </div>
+                    <div class="btn-list">
+                        <button type="button" id="btn-bulk-delete" class="btn btn-outline-danger btn-sm">
+                            <i class="ti ti-trash me-1.5"></i> Hapus
+                        </button>
+                        <button type="button" id="btn-bulk-clear" class="btn btn-ghost-secondary btn-sm">
+                            <i class="ti ti-rotate-2 me-1.5"></i> Batal
+                        </button>
+                    </div>
+                </div>
+                <?php endif; ?>
                 <table id="table-surat-masuk" class="table table-sm table-vcenter table-striped table-hover mt-0 w-100">
                     <thead>
                         <tr>
+                            <th class="text-center" style="width:40px"><input type="checkbox" id="select-all" class="form-check-input m-0"></th>
                             <th class="text-nowrap" style="width:45px">No.</th>
                             <th class="text-nowrap">No. Agenda / Surat</th>
                             <th>Pengirim</th>
@@ -172,6 +190,8 @@
     </div>
 </div>
 
+<?= view('layout/modal_bulk_delete', ['entityLabel' => 'surat masuk']) ?>
+
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
@@ -238,6 +258,9 @@
 
 <script>
     $(document).ready(function() {
+        var role = '<?= session()->get("role") ?>';
+        var canBulkDelete = (role === 'admin' || role === 'operator');
+
         var table = $('#table-surat-masuk').DataTable({
             processing: true,
             serverSide: true,
@@ -255,21 +278,29 @@
             },
             columnDefs: [
                 {
-                    targets: [0, 8],
+                    targets: 0,
+                    orderable: false,
+                    searchable: false,
+                    className: 'text-center',
+                    width: '40px',
+                    visible: canBulkDelete
+                },
+                {
+                    targets: [0, 1, 9],
                     orderable: false,
                     searchable: false
                 },
                 {
                     className: "text-nowrap",
-                    targets: [0, 1, 3, 5, 8]
+                    targets: [0, 1, 2, 4, 6, 9]
                 },
                 {
                     width: "250px",
                     className: "perihal-wrap",
-                    targets: 4
+                    targets: 5
                 }
             ],
-            order: [[1, 'asc']],
+            order: [[2, 'asc']],
             language: {
                 url: "https://cdn.datatables.net/plug-ins/1.13.6/i18n/id.json",
                 searchPlaceholder: "Cari nomor surat atau perihal..."
@@ -277,6 +308,120 @@
             dom: "<'row px-3 pt-3'<'col-sm-12 col-md-6'l><'col-sm-12 col-md-6'f>>" +
                 "<'row'<'col-sm-12'tr>>" +
                 "<'row px-3 pb-3'<'col-sm-12 col-md-5'i><'col-sm-12 col-md-7'p>>",
+            drawCallback: function() {
+                updateBulkUI();
+                $('#select-all').prop('checked', false);
+            }
+        });
+
+        table.on('xhr.dt', function(e, settings, json) {
+            if (json && json.recordsFiltered !== undefined && json.recordsFiltered > 0) {
+                if (settings._iDisplayStart >= json.recordsFiltered) {
+                    var lastPage = Math.floor((json.recordsFiltered - 1) / settings._iDisplayLength);
+                    table.page(lastPage).draw(false);
+                }
+            }
+        });
+
+        $(document).on('click', '#select-all', function() {
+            var checked = $(this).prop('checked');
+            $('.row-checkbox:visible').prop('checked', checked);
+            updateBulkUI();
+        });
+
+        $(document).on('change', '.row-checkbox', function() {
+            updateBulkUI();
+            var total = $('.row-checkbox:visible').length;
+            var selected = $('.row-checkbox:visible:checked').length;
+            $('#select-all').prop('checked', total > 0 && total === selected);
+        });
+
+        function getSelectedIds() {
+            var ids = [];
+            $('.row-checkbox:visible:checked').each(function() {
+                ids.push($(this).data('id'));
+            });
+            return ids;
+        }
+
+        function updateBulkUI() {
+            var count = $('.row-checkbox:visible:checked').length;
+            if (canBulkDelete && count > 0) {
+                $('#bulk-actions').removeClass('d-none');
+                $('#bulk-count').text(count);
+            } else {
+                $('#bulk-actions').addClass('d-none');
+            }
+        }
+
+        $('#btn-bulk-clear').on('click', function() {
+            $('.row-checkbox').prop('checked', false);
+            $('#select-all').prop('checked', false);
+            updateBulkUI();
+        });
+
+        $('#btn-bulk-delete').on('click', function() {
+            var ids = getSelectedIds();
+            if (!ids.length) {
+                Swal.fire({
+                    title: 'Peringatan',
+                    text: 'Silakan pilih setidaknya satu surat masuk yang ingin dihapus.',
+                    icon: 'warning',
+                    confirmButtonColor: '#206bc4',
+                    confirmButtonText: 'Mengerti'
+                });
+                return;
+            }
+            $('#bulk-delete-count').text(ids.length);
+            $('#modal-bulk-delete').modal('show');
+        });
+
+        $('#btn-confirm-bulk-delete').on('click', function() {
+            var ids = getSelectedIds();
+            if (!ids.length) {
+                $('#modal-bulk-delete').modal('hide');
+                return;
+            }
+
+            var btn = $(this);
+            var originalHtml = btn.html();
+            btn.prop('disabled', true).html('<i class="ti ti-loader icon spin me-1.5"></i>Menghapus...');
+
+            $.ajax({
+                url: "<?= base_url('surat-masuk/bulk-delete') ?>",
+                type: "POST",
+                data: {
+                    ids: ids,
+                    <?= csrf_token() ?>: '<?= csrf_hash() ?>'
+                },
+                dataType: 'json',
+                success: function(response) {
+                    $('#modal-bulk-delete').modal('hide');
+                    if (response.success) {
+                        Toast.fire({
+                            icon: 'success',
+                            title: response.message
+                        });
+                        $('.row-checkbox').prop('checked', false);
+                        $('#select-all').prop('checked', false);
+                        updateBulkUI();
+                        table.ajax.reload(null, false);
+                    } else {
+                        Swal.fire('Gagal Menghapus', response.message || 'Terjadi kesalahan saat menghapus data.', 'error');
+                    }
+                },
+                error: function(xhr) {
+                    $('#modal-bulk-delete').modal('hide');
+                    var errorMsg = 'Terjadi kesalahan server saat memproses penghapusan.';
+                    if (xhr.responseJSON && xhr.responseJSON.message) {
+                        errorMsg = xhr.responseJSON.message;
+                    }
+                    Swal.fire('Gagal', errorMsg, 'error');
+                },
+                complete: function() {
+                    btn.prop('disabled', false).html(originalHtml);
+                }
+            });
         });
 
         $('#btn-filter').click(function() {

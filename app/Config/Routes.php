@@ -34,6 +34,7 @@ $routes->group('surat-masuk', function ($routes) {
     $routes->post('update/(:num)', 'SuratMasuk::update/$1', ['filter' => 'role:admin,operator']);
     $routes->get('show/(:num)', 'SuratMasuk::show/$1');
     $routes->post('delete/(:num)', 'SuratMasuk::delete/$1', ['filter' => 'role:admin,operator']);
+    $routes->post('bulk-delete', 'SuratMasuk::bulkDelete', ['filter' => 'role:admin,operator']);
     $routes->get('export-excel', 'SuratMasuk::exportExcel');
     $routes->get('export-pdf', 'SuratMasuk::exportPdf');
     $routes->get('import', 'SuratMasuk::import', ['filter' => 'role:admin,operator']);
